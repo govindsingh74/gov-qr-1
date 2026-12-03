@@ -1,4 +1,4 @@
-import { LoginScreen } from '../../modules/auth';
+import { LoginScreen } from '../modules/auth';
 
 export default function SignInPage() {
   return <LoginScreen />;

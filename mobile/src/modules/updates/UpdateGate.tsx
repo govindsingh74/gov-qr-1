@@ -31,9 +31,9 @@ export function UpdateGate({ children }: { children: React.ReactNode }) {
     }
     let cancelled = false;
     setState({ kind: 'loading' });
-    supabase
-      .rpc('get_latest_release')
-      .then(({ data }) => {
+    (async () => {
+      try {
+        const { data } = await supabase.rpc('get_latest_release');
         if (cancelled) return;
         const release = (Array.isArray(data) ? data[0] : data) as LatestRelease | null;
         if (!release) {
@@ -48,10 +48,10 @@ export function UpdateGate({ children }: { children: React.ReactNode }) {
         } else {
           setState({ kind: 'none' });
         }
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) setState({ kind: 'none' });
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };

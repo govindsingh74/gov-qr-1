@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Redirect, useRouter } from 'expo-router';
-import { Loader } from '../../core/ui';
-import { supabase } from '../../core/supabase';
-import { HomeScreen } from '../../modules/home';
-import { clearCachedContactQr } from '../../core/utils/qrCache';
+import { Loader } from '../core/ui';
+import { supabase } from '../core/supabase';
+import { HomeScreen } from '../modules/home';
+import { clearCachedContactQr } from '../core/utils/qrCache';
 
 export default function HomePage() {
   const router = useRouter();

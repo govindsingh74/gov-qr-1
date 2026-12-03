@@ -31,6 +31,7 @@ export function ViewerScreen({ kind, value, onScanAgain, onLoaded }: ViewerScree
   const [failed, setFailed] = useState(false);
   const [toast, setToast] = useState('');
   const [webKey, setWebKey] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -55,7 +56,7 @@ export function ViewerScreen({ kind, value, onScanAgain, onLoaded }: ViewerScree
     return () => {
       cancelled = true;
     };
-  }, [kind, value, onLoaded]);
+  }, [kind, value, reloadKey, onLoaded]);
 
   const pageUrl = `${config.webUrl}${kind === 'share' ? `/s/${value}` : `/p/${value}`}?embed=1`;
 
@@ -77,8 +78,10 @@ export function ViewerScreen({ kind, value, onScanAgain, onLoaded }: ViewerScree
         try {
           const Contacts = await import('expo-contacts');
           await Contacts.addContactAsync({
-            [Contacts.Fields.FirstName]: (profile.full_name ?? '').split(/\s+/)[0] || '',
-            [Contacts.Fields.LastName]: (profile.full_name ?? '').split(/\s+/).slice(1).join(' '),
+            contactType: Contacts.ContactTypes.Person,
+            name: profile.full_name ?? '',
+            firstName: (profile.full_name ?? '').split(/\s+/)[0] || '',
+            lastName: (profile.full_name ?? '').split(/\s+/).slice(1).join(' ') || undefined,
             phoneNumbers: [{ number: profile.phone!, label: 'mobile' }],
             emails: profile.email ? [{ email: profile.email, label: 'home' }] : [],
             company: profile.business_name ?? undefined,
@@ -115,7 +118,7 @@ export function ViewerScreen({ kind, value, onScanAgain, onLoaded }: ViewerScree
         <View style={{ flex: 1, justifyContent: 'center', gap: 14 }}>
           <Title>Something went wrong</Title>
           <Body>Check your connection and try again.</Body>
-          <Button label="Retry" onPress={() => setWebKey((k) => k + 1)} />
+          <Button label="Retry" onPress={() => setReloadKey((k) => k + 1)} />
           <Button label="Scan again" variant="ghost" onPress={onScanAgain} />
         </View>
       </Screen>
@@ -157,6 +160,7 @@ export function ViewerScreen({ kind, value, onScanAgain, onLoaded }: ViewerScree
             source={{ uri: pageUrl }}
             style={{ flex: 1, backgroundColor: t.colors.background }}
             originWhitelist={['*']}
+            onError={() => setFailed(true)}
             onShouldStartLoadWithRequest={(request) => {
               // Keep only the biodata page itself inside the WebView.
               if (request.url.startsWith(pageUrl) || request.url.startsWith(`${config.webUrl}/s/${value}`) || request.url.startsWith(`${config.webUrl}/p/${value}`)) {

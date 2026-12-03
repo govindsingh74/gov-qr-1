@@ -1,3 +1,4 @@
+import { supabase } from '../../core/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export interface ShareRow {
@@ -9,7 +10,6 @@ export interface ShareRow {
 }
 
 export async function fetchActiveShares(userId: string): Promise<ShareRow[]> {
-  const { supabase } = await import('../../core/supabase');
   const { data, error } = await supabase
     .from('share_tokens')
     .select('token,level,expires_at,view_count,revoked')
@@ -23,7 +23,6 @@ export async function fetchActiveShares(userId: string): Promise<ShareRow[]> {
 }
 
 export async function revokeToken(token: string): Promise<void> {
-  const { supabase } = await import('../../core/supabase');
   const { error } = await supabase.from('share_tokens').update({ revoked: true }).eq('token', token);
   if (error) throw error;
 }

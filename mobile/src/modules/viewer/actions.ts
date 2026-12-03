@@ -9,8 +9,10 @@ import { buildProfileHtml, pdfFileName } from './pdfHtml';
 
 async function writeContact(profile: SharedProfile): Promise<void> {
   await Contacts.addContactAsync({
-    [Contacts.Fields.FirstName]: (profile.full_name ?? '').split(/\s+/)[0] || '',
-    [Contacts.Fields.LastName]: (profile.full_name ?? '').split(/\s+/).slice(1).join(' '),
+    contactType: Contacts.ContactTypes.Person,
+    name: profile.full_name ?? '',
+    firstName: (profile.full_name ?? '').split(/\s+/)[0] || '',
+    lastName: (profile.full_name ?? '').split(/\s+/).slice(1).join(' ') || undefined,
     phoneNumbers: [{ number: profile.phone!, label: 'mobile' }],
     emails: profile.email ? [{ email: profile.email, label: 'home' }] : [],
     company: profile.business_name ?? undefined,

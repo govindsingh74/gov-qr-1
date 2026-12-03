@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useTheme } from '../theme';
 
 type Variant = 'primary' | 'dark' | 'ghost' | 'danger';
@@ -63,7 +63,7 @@ export function Card({ children, style }: { children: React.ReactNode; style?: V
   );
 }
 
-export function Screen({ children, scroll = true }: { children: React.ReactNode; scroll?: boolean }) {
+export function Screen({ children, scroll = true }: { children?: React.ReactNode; scroll?: boolean }) {
   const t = useTheme();
   if (!scroll) {
     return <View style={[styles.screen, { backgroundColor: t.colors.background }]}>{children}</View>;

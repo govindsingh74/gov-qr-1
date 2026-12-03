@@ -2,39 +2,40 @@
 
 ## Product intent & audience
 
-- BioQR: digital biodata / contact-sharing platform with public profile pages (/p/:publicId, /s/:token), QR sharing, and a companion Android app.
-- Two audiences: individuals creating shareable biodata profiles, and mobile-app users consuming profiles via embedded WebView.
-- Public `/download` page distributes the Android APK with device-aware UX (Android install flow, desktop QR, iOS waitlist).
+- BioQR: digital biodata / contact-sharing platform with public profile pages (/p/:publicId, /s/:token), QR sharing, a web dashboard, and a companion Expo (React Native + TypeScript + Expo Router) Android app in `mobile/`.
+- Audiences: individuals creating biodata profiles on the website, and mobile-app users consuming/sharing profiles via QR.
 
 ## Brand personality & voice
 
 - Professional yet modern; production-grade polish, not template-like.
-- Concise UI copy; errors surfaced clearly to users.
+- Concise UI copy; friendly, clear error messages.
 
 ## Visual design & UX direction
 
-- Theme: lime-and-black palette.
-- Tailwind CSS + Lucide React icons only; no extra UI theme/icon packages.
-- Path alias `@/` → `src/`; avoid deep relative imports.
-- Dashboard sections: Basic Info (profile completion %, square avatar uploads), Social Links (URL hints, reordering), Education, Work Experience (15-entry max).
-- Dashboard shell keeps all section tabs mounted (no remount data loss); responsive, mobile-first down to 360px.
-- Download page patterns: "How to install" accordion (4 steps), SHA-256 verify section, 3-card "How it works", email-notify input for iOS.
+- Web: lime-and-black theme, Tailwind + Lucide icons, `@/` path alias, mobile-first to 360px.
+- Dashboard: Basic Info (completion %, square avatar), Social Links, Education, Work Experience (15-entry max); all section tabs stay mounted to avoid data loss.
+- Download page: "How to install" accordion, SHA-256 verify section, 3-card "How it works", iOS email-notify input.
+- Mobile app: clean modern style, large touch targets, light/dark mode, small-screen friendly; core UI kit (Button, Card, Screen, Toast, Loader) in `core/ui/`.
 
 ## Decisions, constraints & rationale
 
-- Module rules: each feature gets its own folder + migration file, registers in moduleRegistry.ts, imports only from core/ (cross-module reuse via registry slot pattern, e.g. DownloadAppBanner in Share QR tab).
-- Supabase backend with RLS; ownership policies on tables; anon privileges locked down; public-profile RPC callable without login (accepted warning).
-- `.env` with Vite Supabase URL/anon key created (values not stored in memory).
-- Dashboard edits cached in a local draft cache per section; written to DB only on explicit Save; Save clears that section's cache. Cache survives tab switches and page refresh.
-- PDF download: programmatic download click blocked in web container → falls back to opening PDF in a new browser tab.
-- QR share tokens last 10 years (no 24h limit); when profile data changed since QR generation, user is prompted to generate an updated QR; active QR restored after page refresh.
-- Embed mode (`?embed=1`, hook `core/hooks/useEmbedMode.ts`): hides sticky action bar, Save Contact, Download PDF, Share, "Create your own" links; keeps template, social buttons, AdBanner; zero outer margins for WebView edge-to-edge.
-- App-download module: `app_releases` table (RLS: public select where is_published; owner adds rows manually in Supabase dashboard), `get_latest_release()` RPC granted to anon, public "apk" storage bucket (read-only), `ios_waitlist` (anon insert only, no reads).
-- Auth provider separated from exported hook to avoid Fast Refresh warning; shared model type layer; TS, lint, and production build pass cleanly.
+- Web module rules: own folder + migration, registered in moduleRegistry.ts, import only from core/; cross-module reuse via registry slot pattern.
+- Supabase backend with RLS; public-profile RPC callable without login; `app_releases` (public select where is_published, manually inserted), `get_latest_release()` RPC for anon, public "apk" bucket, `ios_waitlist` (anon insert only).
+- Dashboard: per-section draft cache; DB write only on explicit Save; PDF opens in new tab (web container blocks programmatic download); QR tokens last 10 years on web, prompt to regenerate after edits.
+- Embed mode (`?embed=1`): hides action bar/share/create links, zero margins for WebView.
+- Mobile app lives in `mobile/` beside the web app; modules: auth, home, show-qr, scan-qr (placeholder), viewer (placeholder), updates; each with index.ts + README; imports only from core/ and itself; screens in src/app compose modules.
+- Mobile config in `src/core/config.ts` (EXPO_PUBLIC_ vars): SUPABASE_URL/ANON_KEY, WEB_URL (placeholder `https://bioqr.app`, user must set), APP_SCHEME "bioqr".
+- Supabase JS client with SecureStore session persistence (chunked >2KB), autoRefreshToken, AppState-driven refresh; auth gate Login→Home; accounts created on website only; reset email redirects to WEB_URL/reset-password.
+- Home: greeting from profiles row, exactly two main buttons, menu (edit profile on website, logout, version), offline banner via core/hooks/useOnline (netinfo).
+- Show QR: levels Contact/Short bio/Full resume (last choice remembered); expiry 1/7/30 days for Contact (default 30), 15min/1h/24h for bio/resume (default 15min for resume); RPC create_share_token(p_level, p_ttl_minutes); QR encodes {WEB_URL}/s/{token}; brightness raised + keep-awake while open, restored on exit; expired state with regenerate; Copy/Share link, Revoke now; Active shares list with per-token revoke.
+- Offline Quick QR: Contact tokens cached (core/utils/qrCache.ts); shown immediately offline labelled "Works offline"; bio/resume cards disabled offline; cache cleared on logout/revoke; never cache bio/resume tokens.
+- Updates module: checks get_latest_release vs expo-application nativeBuildVersion; dismissible update card or blocking screen; links to WEB_URL/download.
+- QR expiry windows in app intentionally differ from website's permanent 10-year tokens — flagged to user; may change if requested.
+- TS, lint, and builds pass cleanly; auth provider separated from hook to avoid Fast Refresh warning.
 
 ## Open questions & assumptions
 
-- Exact avatar size/type limits live server-side; specific values not in context.
-- Field-level vs profile-level visibility toggle scope still not detailed.
-- App releases are manually inserted; no admin UI planned.
-- iOS app not yet built — waitlist only.
+- Whether app QR tokens should also be permanent like the website's (currently time-limited per spec).
+- Avatar size/type limits live server-side; values unknown.
+- Field-level vs profile-level visibility toggle scope not detailed.
+- iOS app not built; waitlist only. Android package is placeholder `com.yourcompany.bioqr`; icon/splash are dark placeholders; WEB_URL in mobile/.env needs the real deployed URL.

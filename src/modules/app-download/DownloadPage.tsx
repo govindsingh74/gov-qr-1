@@ -13,7 +13,6 @@ import {
 import { QRCodeCanvas } from 'qrcode.react';
 import { supabase } from '@/core/supabase/client';
 import { Button } from '@/core/ui/Button';
-import { Toast } from '@/core/ui/Toast';
 
 interface AppRelease {
   version_name: string;

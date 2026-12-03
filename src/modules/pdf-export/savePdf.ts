@@ -20,6 +20,21 @@ export async function savePdf(blob: Blob, fileName: string): Promise<SaveAndShar
     }
   }
 
+  // Inside a preview container (iframe) programmatic downloads are blocked;
+  // open the PDF in a new browser tab so the viewer/download takes over.
+  const inIframe = (() => {
+    try { return window.self !== window.top; } catch { return true; }
+  })();
+  if (inIframe) {
+    const tabUrl = URL.createObjectURL(blob);
+    const opened = window.open(tabUrl, '_blank');
+    if (opened) {
+      window.setTimeout(() => URL.revokeObjectURL(tabUrl), 60000);
+      return { fileName, sizeKb };
+    }
+    URL.revokeObjectURL(tabUrl);
+  }
+
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

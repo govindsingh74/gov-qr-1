@@ -110,6 +110,13 @@ export default function ShareQrTab() {
       const fingerprint = await computeFingerprint(user.id);
       if (cancelled) return;
       setCurrentFingerprint(fingerprint);
+      // Restore the most recent active share so the QR and its "data changed"
+      // prompt survive a page refresh.
+      const latest = (rows ?? []).find((row) => !row.revoked && new Date(row.expires_at).getTime() > Date.now());
+      if (latest) {
+        setActiveToken({ token: latest.token, expiresAt: latest.expires_at });
+        setQrFingerprint(fingerprint);
+      }
       setLoading(false);
     })();
     return () => {
@@ -316,7 +323,8 @@ export default function ShareQrTab() {
             </div>
             <p className="font-display text-xl font-bold">Always active</p>
             <p className="mt-1 text-xs text-black/45">
-              Works until you revoke it or generate a new QR. Created {formatDateTime(new Date().toISOString())}.
+              Works until you revoke it or generate a new QR. Created{' '}
+              {formatDateTime(tokens.find((row) => row.token === activeToken.token)?.created_at ?? new Date().toISOString())}.
             </p>
             <div className="mt-3 break-all rounded-xl bg-bq-bg px-3 py-2 text-xs font-medium text-black/60">
               {`${window.location.origin}/s/${activeToken.token}`}

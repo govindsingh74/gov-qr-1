@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink, Plus, Trash2 } from 'lucide-react';
 import { supabase } from '@/core/supabase/client';
 import { useAuth } from '@/core/auth/useAuth';
@@ -9,6 +9,7 @@ import { Input } from '@/core/ui/Input';
 import { Skeleton } from '@/core/ui/Skeleton';
 import { Toast } from '@/core/ui/Toast';
 import { Toggle } from '@/core/ui/Toggle';
+import { clearDraft, draftKey, loadDraft, saveDraft } from '@/core/utils/draftStore';
 
 const PLATFORMS: SocialPlatform[] = ['Instagram', 'Facebook', 'X/Twitter', 'LinkedIn', 'YouTube', 'WhatsApp', 'Telegram', 'GitHub', 'Snapchat', 'Website', 'Other'];
 
@@ -19,6 +20,8 @@ interface SocialLink {
   visible: boolean;
   sort_order: number;
 }
+
+interface SocialDraft { links: SocialLink[]; deletedIds: string[] }
 
 function newId() { return `new-${crypto.randomUUID()}`; }
 
@@ -35,25 +38,40 @@ export default function SocialLinksTab() {
     if (!user) return;
     supabase.from('social_links').select('id,platform,handle,visible,sort_order').eq('user_id', user.id).order('sort_order').then(({ data, error: fetchError }) => {
       if (fetchError) setError('Could not load your social links.');
-      else setLinks((data ?? []) as SocialLink[]);
+      else {
+        const draft = loadDraft<SocialDraft>(draftKey(user.id, 'social'));
+        if (draft) { setLinks(draft.links); setDeletedIds(draft.deletedIds); }
+        else setLinks((data ?? []) as SocialLink[]);
+      }
       setLoading(false);
     });
   }, [user]);
 
+  const dirtyRef = useRef(false);
+
+  useEffect(() => {
+    if (!user || !dirtyRef.current) return;
+    saveDraft<SocialDraft>(draftKey(user.id, 'social'), { links, deletedIds });
+  }, [links, deletedIds, user]);
+
   function updateLink(id: string, patch: Partial<SocialLink>) {
+    dirtyRef.current = true;
     setLinks((current) => current.map((link) => link.id === id ? { ...link, ...patch } : link));
   }
 
   function addLink() {
+    dirtyRef.current = true;
     setLinks((current) => [...current, { id: newId(), platform: 'Instagram', handle: '', visible: true, sort_order: current.length }]);
   }
 
   function removeLink(id: string) {
+    dirtyRef.current = true;
     setLinks((current) => current.filter((link) => link.id !== id));
     if (!id.startsWith('new-')) setDeletedIds((current) => [...current, id]);
   }
 
   function moveLink(index: number, direction: -1 | 1) {
+    dirtyRef.current = true;
     const target = index + direction;
     if (target < 0 || target >= links.length) return;
     const next = [...links];
@@ -77,6 +95,8 @@ export default function SocialLinksTab() {
       setError('Could not save your social links. Please try again.');
     } else {
       setDeletedIds([]);
+      dirtyRef.current = false;
+      clearDraft(draftKey(user.id, 'social'));
       setToast('Social links saved.');
       window.setTimeout(() => setToast(''), 2600);
       const { data } = await supabase.from('social_links').select('id,platform,handle,visible,sort_order').eq('user_id', user.id).order('sort_order');

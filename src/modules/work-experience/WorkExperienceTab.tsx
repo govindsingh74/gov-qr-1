@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { supabase } from '@/core/supabase/client';
 import { useAuth } from '@/core/auth/useAuth';
@@ -7,6 +7,7 @@ import { Input } from '@/core/ui/Input';
 import { Skeleton } from '@/core/ui/Skeleton';
 import { Toast } from '@/core/ui/Toast';
 import { Toggle } from '@/core/ui/Toggle';
+import { clearDraft, draftKey, loadDraft, saveDraft } from '@/core/utils/draftStore';
 
 interface WorkExperienceRow {
   id: string;
@@ -19,6 +20,8 @@ interface WorkExperienceRow {
   description: string | null;
   sort_order: number;
 }
+
+interface ExperienceDraft { items: WorkExperienceRow[]; deletedIds: string[] }
 
 function newId() { return `new-${crypto.randomUUID()}`; }
 
@@ -35,18 +38,37 @@ export default function WorkExperienceTab() {
     if (!user) return;
     supabase.from('work_experience').select('id,company,role,location,start_date,end_date,is_current,description,sort_order').eq('user_id', user.id).order('sort_order').then(({ data, error: fetchError }) => {
       if (fetchError) setError('Could not load work experience.');
-      else setItems((data ?? []) as WorkExperienceRow[]);
+      else {
+        const draft = loadDraft<ExperienceDraft>(draftKey(user.id, 'experience'));
+        if (draft) { setItems(draft.items); setDeletedIds(draft.deletedIds); }
+        else setItems((data ?? []) as WorkExperienceRow[]);
+      }
       setLoading(false);
     });
   }, [user]);
 
-  function updateItem(id: string, patch: Partial<WorkExperienceRow>) { setItems((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item)); }
+  const dirtyRef = useRef(false);
+
+  useEffect(() => {
+    if (!user || !dirtyRef.current) return;
+    saveDraft<ExperienceDraft>(draftKey(user.id, 'experience'), { items, deletedIds });
+  }, [items, deletedIds, user]);
+
+  function updateItem(id: string, patch: Partial<WorkExperienceRow>) {
+    dirtyRef.current = true;
+    setItems((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
+  }
   function addItem() {
     if (items.length >= 15) { setError('You have reached the maximum of 15 work experience entries.'); return; }
+    dirtyRef.current = true;
     setItems((current) => [...current, { id: newId(), company: '', role: '', location: null, start_date: null, end_date: null, is_current: false, description: null, sort_order: current.length }]);
   }
-  function removeItem(id: string) { setItems((current) => current.filter((item) => item.id !== id)); if (!id.startsWith('new-')) setDeletedIds((current) => [...current, id]); }
+  function removeItem(id: string) {
+    dirtyRef.current = true;
+    setItems((current) => current.filter((item) => item.id !== id)); if (!id.startsWith('new-')) setDeletedIds((current) => [...current, id]);
+  }
   function moveItem(index: number, direction: -1 | 1) {
+    dirtyRef.current = true;
     const target = index + direction;
     if (target < 0 || target >= items.length) return;
     const next = [...items]; [next[index], next[target]] = [next[target], next[index]];
@@ -65,7 +87,7 @@ export default function WorkExperienceTab() {
     setSaving(false);
     if (existingError || freshError) setError('Could not save work experience. Please try again.');
     else {
-      setDeletedIds([]); setToast('Work experience saved.'); window.setTimeout(() => setToast(''), 2600);
+      setDeletedIds([]); dirtyRef.current = false; clearDraft(draftKey(user.id, 'experience')); setToast('Work experience saved.'); window.setTimeout(() => setToast(''), 2600);
       const { data } = await supabase.from('work_experience').select('id,company,role,location,start_date,end_date,is_current,description,sort_order').eq('user_id', user.id).order('sort_order');
       if (data) setItems(data as WorkExperienceRow[]);
     }

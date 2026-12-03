@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { supabase } from '@/core/supabase/client';
 import { useAuth } from '@/core/auth/useAuth';
@@ -6,6 +6,7 @@ import { Button } from '@/core/ui/Button';
 import { Input } from '@/core/ui/Input';
 import { Skeleton } from '@/core/ui/Skeleton';
 import { Toast } from '@/core/ui/Toast';
+import { clearDraft, draftKey, loadDraft, saveDraft } from '@/core/utils/draftStore';
 
 const LEVELS = ['10th', '12th', 'Diploma', 'Graduation', 'Post-Graduation', 'PhD', 'Other'];
 
@@ -19,6 +20,8 @@ interface EducationRow {
   grade_or_percentage: string | null;
   sort_order: number;
 }
+
+interface EducationDraft { items: EducationRow[]; deletedIds: string[] }
 
 function newId() { return `new-${crypto.randomUUID()}`; }
 
@@ -35,15 +38,36 @@ export default function EducationTab() {
     if (!user) return;
     supabase.from('education').select('id,level,institution,board_or_university,field_of_study,year_of_passing,grade_or_percentage,sort_order').eq('user_id', user.id).order('sort_order').then(({ data, error: fetchError }) => {
       if (fetchError) setError('Could not load education entries.');
-      else setItems((data ?? []) as EducationRow[]);
+      else {
+        const draft = loadDraft<EducationDraft>(draftKey(user.id, 'education'));
+        if (draft) { setItems(draft.items); setDeletedIds(draft.deletedIds); }
+        else setItems((data ?? []) as EducationRow[]);
+      }
       setLoading(false);
     });
   }, [user]);
 
-  function updateItem(id: string, patch: Partial<EducationRow>) { setItems((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item)); }
-  function addItem() { setItems((current) => [...current, { id: newId(), level: 'Graduation', institution: '', board_or_university: null, field_of_study: null, year_of_passing: null, grade_or_percentage: null, sort_order: current.length }]); }
-  function removeItem(id: string) { setItems((current) => current.filter((item) => item.id !== id)); if (!id.startsWith('new-')) setDeletedIds((current) => [...current, id]); }
+  const dirtyRef = useRef(false);
+
+  useEffect(() => {
+    if (!user || !dirtyRef.current) return;
+    saveDraft<EducationDraft>(draftKey(user.id, 'education'), { items, deletedIds });
+  }, [items, deletedIds, user]);
+
+  function updateItem(id: string, patch: Partial<EducationRow>) {
+    dirtyRef.current = true;
+    setItems((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
+  }
+  function addItem() {
+    dirtyRef.current = true;
+    setItems((current) => [...current, { id: newId(), level: 'Graduation', institution: '', board_or_university: null, field_of_study: null, year_of_passing: null, grade_or_percentage: null, sort_order: current.length }]);
+  }
+  function removeItem(id: string) {
+    dirtyRef.current = true;
+    setItems((current) => current.filter((item) => item.id !== id)); if (!id.startsWith('new-')) setDeletedIds((current) => [...current, id]);
+  }
   function moveItem(index: number, direction: -1 | 1) {
+    dirtyRef.current = true;
     const target = index + direction;
     if (target < 0 || target >= items.length) return;
     const next = [...items]; [next[index], next[target]] = [next[target], next[index]];
@@ -62,7 +86,7 @@ export default function EducationTab() {
     setSaving(false);
     if (existingError || freshError) setError('Could not save education entries. Please try again.');
     else {
-      setDeletedIds([]); setToast('Education saved.'); window.setTimeout(() => setToast(''), 2600);
+      setDeletedIds([]); dirtyRef.current = false; clearDraft(draftKey(user.id, 'education')); setToast('Education saved.'); window.setTimeout(() => setToast(''), 2600);
       const { data } = await supabase.from('education').select('id,level,institution,board_or_university,field_of_study,year_of_passing,grade_or_percentage,sort_order').eq('user_id', user.id).order('sort_order');
       if (data) setItems(data as EducationRow[]);
     }

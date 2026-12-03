@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Check, Copy, ImagePlus, UserRound } from 'lucide-react';
 import { supabase } from '@/core/supabase/client';
 import { useAuth } from '@/core/auth/useAuth';
@@ -7,6 +7,7 @@ import { Input } from '@/core/ui/Input';
 import { Skeleton } from '@/core/ui/Skeleton';
 import { Toast } from '@/core/ui/Toast';
 import { Toggle } from '@/core/ui/Toggle';
+import { clearDraft, draftKey, loadDraft, saveDraft } from '@/core/utils/draftStore';
 
 interface ProfileRow {
   full_name: string | null;
@@ -94,7 +95,7 @@ export default function ProfileTab() {
         if (fetchError || !data) {
           setError('Could not load your profile. Please refresh and try again.');
         } else {
-          setProfile({
+          const fetched: ProfileRow = {
             full_name: data.full_name ?? null,
             phone: data.phone ?? null,
             email: data.email ?? null,
@@ -109,7 +110,9 @@ export default function ProfileTab() {
             photo_url: data.photo_url ?? null,
             public_id: data.public_id ?? null,
             visibility: (data.visibility as ProfileRow['visibility']) ?? DEFAULT_VISIBILITY,
-          });
+          };
+          const draft = loadDraft<ProfileRow>(draftKey(user.id, 'profile'));
+          setProfile(draft ?? fetched);
         }
         setLoading(false);
       });
@@ -121,11 +124,20 @@ export default function ProfileTab() {
     return Math.round((complete / PROFILE_FIELDS.length) * 100);
   }, [profile]);
 
+  const dirtyRef = useRef(false);
+
+  useEffect(() => {
+    if (!profile || !user || !dirtyRef.current) return;
+    saveDraft(draftKey(user.id, 'profile'), profile);
+  }, [profile, user]);
+
   function setField<K extends keyof ProfileRow>(field: K, value: ProfileRow[K]) {
+    dirtyRef.current = true;
     setProfile((current) => current ? { ...current, [field]: value } : current);
   }
 
   function setVisibility(field: keyof typeof DEFAULT_VISIBILITY, value: boolean) {
+    dirtyRef.current = true;
     setProfile((current) => current ? { ...current, visibility: { ...current.visibility, [field]: value } } : current);
   }
 
@@ -180,6 +192,8 @@ export default function ProfileTab() {
     setSaving(false);
     if (saveError) setError('Could not save your profile. Please try again.');
     else {
+      dirtyRef.current = false;
+      clearDraft(draftKey(user.id, 'profile'));
       setToast('Profile saved successfully.');
       window.setTimeout(() => setToast(''), 2600);
     }

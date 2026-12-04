@@ -1,17 +1,15 @@
 {
-  "cli": {
-    "version": ">= 12.0.0"
-  },
+  "cli": { "version": ">= 12.0.0" },
   "build": {
     "preview": {
-      "android": {
-        "buildType": "apk"
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://llotmckhklmdfybqebhj.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imxsb3RtY2toa2xtZGZ5YnFlYmhqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyNzg3NzYsImV4cCI6MjExMTg1NDc3Nn0._Vp1yMhpmd5MuotdugJlaTowli7QDYiJq9ATF_x8l6s",
+        "EXPO_PUBLIC_WEB_URL": "https://your-deployed-site.com"
       }
     },
-    "production": {
-      "android": {
-        "buildType": "app-bundle"
-      }
-    }
+    "production": {}
   }
 }

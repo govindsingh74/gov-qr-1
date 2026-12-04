@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, Copy, Download, Link2Off, QrCode, RefreshCw, Share2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Check, Copy, Download, Eye, Link2Off, QrCode, RefreshCw, Share2 } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { supabase } from '@/core/supabase/client';
 import { useAuth } from '@/core/auth/useAuth';
 import { Button } from '@/core/ui/Button';
+import { Modal } from '@/core/ui/Modal';
 import { Skeleton } from '@/core/ui/Skeleton';
 import { Toast } from '@/core/ui/Toast';
 import { DashboardSlot } from '@/core/ui/dashboardSlots';
@@ -68,7 +69,8 @@ export default function ShareQrTab() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [selectedLevel, setSelectedLevel] = useState<ShareLevel>('contact');
   const [tokens, setTokens] = useState<ShareTokenRow[]>([]);
-  const [activeToken, setActiveToken] = useState<{ token: string; expiresAt: string } | null>(null);
+  const [activeToken, setActiveToken] = useState<{ token: string; expiresAt: string; level: ShareLevel } | null>(null);
+  const [viewToken, setViewToken] = useState<ShareTokenRow | null>(null);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -114,8 +116,9 @@ export default function ShareQrTab() {
       // prompt survive a page refresh.
       const latest = (rows ?? []).find((row) => !row.revoked && new Date(row.expires_at).getTime() > Date.now());
       if (latest) {
-        setActiveToken({ token: latest.token, expiresAt: latest.expires_at });
+        setActiveToken({ token: latest.token, expiresAt: latest.expires_at, level: latest.level });
         setQrFingerprint(fingerprint);
+        setSelectedLevel(latest.level);
       }
       setLoading(false);
     })();
@@ -135,7 +138,30 @@ export default function ShareQrTab() {
     return () => window.clearInterval(interval);
   }, [user, activeToken, computeFingerprint]);
 
-  const staleQr = Boolean(activeToken && qrFingerprint !== null && currentFingerprint !== null && currentFingerprint !== qrFingerprint);
+  // The stale-QR prompt applies to the token currently displayed.
+  const activeRow = useMemo(() => {
+    if (!activeToken) return null;
+    return (
+      tokens.find((row) => row.token === activeToken.token) ?? {
+        token: activeToken.token,
+        level: activeToken.level,
+        created_at: new Date().toISOString(),
+        expires_at: activeToken.expiresAt,
+        view_count: 0,
+        revoked: false,
+      }
+    );
+  }, [activeToken, tokens]);
+
+  const displayToken = useMemo(() => {
+    return tokens.find((row) => row.level === selectedLevel && !row.revoked && new Date(row.expires_at).getTime() > Date.now()) ?? null;
+  }, [tokens, selectedLevel]);
+
+  const shownToken = displayToken;
+  const canvasKey = shownToken?.token ?? 'none';
+
+  // The stale-QR prompt applies to the token currently displayed.
+  const staleQr = Boolean(shownToken && qrFingerprint !== null && currentFingerprint !== null && currentFingerprint !== qrFingerprint);
 
   function showToast(message: string) {
     setToast(message);
@@ -159,7 +185,7 @@ export default function ShareQrTab() {
     const fingerprint = await computeFingerprint(user.id);
     setCurrentFingerprint(fingerprint);
     setQrFingerprint(fingerprint);
-    setActiveToken({ token: payload.token, expiresAt: payload.expires_at });
+    setActiveToken({ token: payload.token, expiresAt: payload.expires_at, level: selectedLevel });
     setGenerating(false);
     setCopied(false);
     showToast('Share link ready. It stays live until you revoke it.');
@@ -177,17 +203,17 @@ export default function ShareQrTab() {
   }
 
   async function copyLink() {
-    if (!activeToken) return;
-    await navigator.clipboard.writeText(`${window.location.origin}/s/${activeToken.token}`);
+    if (!shownToken) return;
+    await navigator.clipboard.writeText(`${window.location.origin}/s/${shownToken.token}`);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2000);
   }
 
   function downloadQr() {
     const canvas = canvasRef.current;
-    if (!canvas || !activeToken) return;
+    if (!canvas || !shownToken) return;
     const link = document.createElement('a');
-    link.download = `bioqr-share-${activeToken.token.slice(0, 8)}.png`;
+    link.download = `bioqr-share-${shownToken.token.slice(0, 8)}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
   }
@@ -282,7 +308,7 @@ export default function ShareQrTab() {
         </Button>
       </div>
 
-      {activeToken && staleQr && (
+      {activeToken && staleQr && shownToken && (
         <div className="mt-6 rounded-3xl border-2 border-amber-300 bg-amber-50 p-5 sm:p-6">
           <div className="flex items-start gap-3">
             <AlertTriangle size={20} className="mt-0.5 shrink-0 text-amber-600" />
@@ -303,12 +329,13 @@ export default function ShareQrTab() {
         </div>
       )}
 
-      {activeToken && (
+      {shownToken && (
         <div className="mt-8 grid gap-6 rounded-3xl border border-black/10 bg-white p-5 shadow-sm sm:grid-cols-[220px_1fr] sm:items-center sm:p-8">
           <div className="flex justify-center rounded-2xl bg-bq-bg p-4">
             <QRCodeCanvas
+              key={canvasKey}
               ref={canvasRef}
-              value={`${window.location.origin}/s/${activeToken.token}`}
+              value={`${window.location.origin}/s/${shownToken.token}`}
               size={190}
               bgColor="#f5f6e9"
               fgColor="#0d0d0d"
@@ -318,16 +345,15 @@ export default function ShareQrTab() {
             <div className="mb-4 flex items-center gap-2">
               <Share2 size={16} className="text-black/40" />
               <span className="text-xs font-semibold uppercase tracking-[0.18em] text-black/35">
-                {LEVEL_LABELS[selectedLevel]} share
+                {LEVEL_LABELS[shownToken.level] ?? 'Share'} share
               </span>
             </div>
             <p className="font-display text-xl font-bold">Always active</p>
             <p className="mt-1 text-xs text-black/45">
-              Works until you revoke it or generate a new QR. Created{' '}
-              {formatDateTime(tokens.find((row) => row.token === activeToken.token)?.created_at ?? new Date().toISOString())}.
+              Works until you revoke it or generate a new QR. Created {formatDateTime(shownToken.created_at)}.
             </p>
             <div className="mt-3 break-all rounded-xl bg-bq-bg px-3 py-2 text-xs font-medium text-black/60">
-              {`${window.location.origin}/s/${activeToken.token}`}
+              {`${window.location.origin}/s/${shownToken.token}`}
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
               <Button type="button" variant="dark" size="sm" onClick={copyLink}>
@@ -337,7 +363,7 @@ export default function ShareQrTab() {
                 <Download size={14} /> Download PNG
               </Button>
               <a
-                href={`/s/${activeToken.token}`}
+                href={`/s/${shownToken.token}`}
                 className="inline-flex min-h-9 items-center gap-2 rounded-full px-3 text-xs font-semibold text-black/55 hover:bg-black/5 hover:text-black"
               >
                 <Share2 size={14} /> Open
@@ -370,17 +396,48 @@ export default function ShareQrTab() {
                     <span className="text-xs font-semibold text-lime-700">Active</span>
                   )}
                   <span className="text-xs text-black/50">{row.view_count} views</span>
-                  {!expired && !row.revoked && (
-                    <Button type="button" variant="ghost" size="sm" className="ml-auto gap-1 text-xs" onClick={() => revoke(row.token)}>
-                      <Link2Off size={13} /> Revoke
-                    </Button>
-                  )}
+                  <span className="ml-auto flex items-center gap-1">
+                    {!expired && !row.revoked && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="gap-1 text-xs"
+                        onClick={() => setViewToken(row)}
+                      >
+                        <Eye size={13} /> View QR
+                      </Button>
+                    )}
+                    {!expired && !row.revoked && (
+                      <Button type="button" variant="ghost" size="sm" className="gap-1 text-xs" onClick={() => revoke(row.token)}>
+                        <Link2Off size={13} /> Revoke
+                      </Button>
+                    )}
+                  </span>
                 </li>
               );
             })}
           </ul>
         )}
       </section>
+
+      <Modal open={viewToken !== null} title={`${LEVEL_LABELS[viewToken?.level ?? 'contact']} QR`} onClose={() => setViewToken(null)}>
+        {viewToken && (
+          <div className="space-y-4">
+            <div className="flex justify-center rounded-2xl bg-bq-bg p-6">
+              <QRCodeCanvas value={`${window.location.origin}/s/${viewToken.token}`} size={220} bgColor="#f5f6e9" fgColor="#0d0d0d" />
+            </div>
+            <p className="break-all text-center text-xs font-medium text-black/60">
+              {`${window.location.origin}/s/${viewToken.token}`}
+            </p>
+            <div className="flex justify-center gap-2">
+              <Button type="button" variant="dark" size="sm" onClick={() => navigator.clipboard.writeText(`${window.location.origin}/s/${viewToken.token}`)}>
+                <Copy size={14} /> Copy link
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <DashboardSlot id="share-qr-below" />
     </div>

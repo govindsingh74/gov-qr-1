@@ -14,11 +14,37 @@ import { fetchActiveShares, revokeToken, type ShareRow } from './shares';
 import { formatCountdown } from './countdown';
 import { ShowQrFullScreen } from './ShowQrFullScreen';
 
+type Level = 'contact' | 'short_bio' | 'full_resume';
+
+const LEVEL_OPTIONS: { value: Level; label: string; description: string }[] = [
+  { value: 'contact', label: 'Contact only', description: 'Name, photo, phone and social links only.' },
+  { value: 'short_bio', label: 'Short bio', description: 'Adds headline, about, email and city.' },
+  { value: 'full_resume', label: 'Full resume', description: 'Everything, including education and work.' },
+];
+
+// One shared set of expiry choices for every level. "Permanent" sends the
+// server-side maximum (10 years), which the countdown displays as Permanent.
+const EXPIRY_OPTIONS: { minutes: number; label: string }[] = [
+  { minutes: 60, label: '1 hour' },
+  { minutes: 1440, label: '24 hours' },
+  { minutes: 10080, label: '7 days' },
+  { minutes: 5256000, label: 'Permanent' },
+];
+
+const DEFAULT_EXPIRY_INDEX = 3;
+
 const LEVEL_LABELS: Record<string, string> = {
   contact: 'Contact',
   short_bio: 'Short bio',
   full_resume: 'Full resume',
 };
+
+function friendlyError(message: string): string {
+  if (/too many share links/i.test(message)) return 'Too many QR codes, try again later.';
+  if (/signed in/i.test(message)) return 'You are not signed in. Please log in again.';
+  if (/fetch|network/i.test(message)) return 'No internet connection. Please try again when back online.';
+  return message || 'Something went wrong. Please try again.';
+}
 
 export function ShowQrScreen() {
   const t = useTheme();
@@ -26,12 +52,17 @@ export function ShowQrScreen() {
 
   const [userId, setUserId] = useState<string | null>(null);
   const [fullName, setFullName] = useState('');
+  const [selectedLevel, setSelectedLevel] = useState<Level>('contact');
+  const [expiryIndex, setExpiryIndex] = useState(DEFAULT_EXPIRY_INDEX);
   const [shares, setShares] = useState<ShareRow[]>([]);
   const [quickQr, setQuickQr] = useState<CachedQr | null>(null);
   const [showing, setShowing] = useState<ShareRow | null>(null);
   const [loading, setLoading] = useState(true);
+  const [generating, setGenerating] = useState(false);
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now());
+
+  useKeepAwake();
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -79,6 +110,40 @@ export function ShowQrScreen() {
     };
   }, [loadShares]);
 
+  async function handleGenerate() {
+    if (!userId || generating) return;
+    setGenerating(true);
+    setError('');
+    const minutes = EXPIRY_OPTIONS[expiryIndex].minutes;
+    const { data, error: rpcError } = await supabase.rpc('create_share_token', {
+      p_level: selectedLevel,
+      p_ttl_minutes: minutes,
+    });
+    if (rpcError || !data) {
+      setGenerating(false);
+      setError(friendlyError(rpcError?.message ?? ''));
+      return;
+    }
+    const payload = data as { token: string; expires_at: string };
+    const row: ShareRow = {
+      token: payload.token,
+      level: selectedLevel,
+      expires_at: payload.expires_at,
+      view_count: 0,
+      revoked: false,
+    };
+    setShares((current) => [row, ...current]);
+    setGenerating(false);
+    if (selectedLevel === 'contact') {
+      const cached: CachedQr = { token: payload.token, level: 'contact', expiresAt: payload.expires_at, userId };
+      await cacheContactQr(cached);
+      setQuickQr(cached);
+    }
+    // Jump straight into the big-QR view so it can be shown immediately.
+    setShowing(row);
+    loadShares(userId);
+  }
+
   async function handleRevoke(token: string) {
     try {
       await revokeToken(token);
@@ -103,7 +168,7 @@ export function ShowQrScreen() {
     return (
       <Screen>
         <Title>Not signed in</Title>
-        <Body>Please log in to show your QR.</Body>
+        <Body>Please log in to share your QR.</Body>
       </Screen>
     );
   }
@@ -124,7 +189,7 @@ export function ShowQrScreen() {
   return (
     <Screen>
       <Title>Show my QR</Title>
-      <Body>Your QR codes are created on the website dashboard. Pick one to show it.</Body>
+      <Body>Pick what to share and how long it stays live.</Body>
 
       {error ? <Toast message={error} tone="error" /> : null}
 
@@ -149,11 +214,64 @@ export function ShowQrScreen() {
         </Card>
       )}
 
+      <View style={{ gap: 10 }}>
+        {LEVEL_OPTIONS.map((option) => {
+          const selected = option.value === selectedLevel;
+          return (
+            <Pressable
+              key={option.value}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              onPress={() => setSelectedLevel(option.value)}
+              style={({ pressed }) => ({
+                borderRadius: 20,
+                borderWidth: 2,
+                borderColor: selected ? t.colors.accent : t.colors.border,
+                backgroundColor: t.colors.surface,
+                padding: 16,
+                opacity: pressed ? 0.9 : 1,
+              })}
+            >
+              <Text style={{ color: t.colors.text, fontWeight: '800', fontSize: 16 }}>{option.label}</Text>
+              <Text style={{ color: t.colors.textMuted, fontSize: 13, marginTop: 4, lineHeight: 19 }}>{option.description}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+        {EXPIRY_OPTIONS.map((option, index) => {
+          const selected = index === expiryIndex;
+          return (
+            <Pressable
+              key={option.label}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              onPress={() => setExpiryIndex(index)}
+              style={{
+                borderRadius: 999,
+                borderWidth: 1.5,
+                borderColor: selected ? t.colors.accent : t.colors.border,
+                backgroundColor: selected ? t.colors.accent : 'transparent',
+                paddingHorizontal: 16,
+                paddingVertical: 10,
+              }}
+            >
+              <Text style={{ color: selected ? t.colors.accentText : t.colors.text, fontWeight: '700', fontSize: 13 }}>
+                {option.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <Button label="Generate QR" onPress={handleGenerate} loading={generating} disabled={!online} />
+
       <View style={{ gap: 10, marginTop: 8 }}>
         <Text style={{ color: t.colors.text, fontWeight: '800', fontSize: 16 }}>Your QR codes</Text>
         {sortedShares.length === 0 ? (
           <Card>
-            <Body>No QR codes yet. Open the dashboard on the website, go to Share QR, and generate one.</Body>
+            <Body>Nothing here yet. Generate a QR above, or create one on the website dashboard.</Body>
           </Card>
         ) : (
           sortedShares.map((row) => (

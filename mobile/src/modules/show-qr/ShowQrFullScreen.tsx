@@ -82,7 +82,9 @@ export function ShowQrFullScreen({ token, level, expiresAt, name, onBack, now }:
           <Text style={{ color: t.colors.textMuted, textAlign: 'center', fontSize: 15, fontWeight: '600', marginTop: 10 }}>
             {formatCountdown(expiresAt, now)}
           </Text>
-          <Body style={{ textAlign: 'center' }}>{LEVEL_DESCRIPTIONS[level] ?? ''}</Body>
+          <Text style={{ color: t.colors.textMuted, textAlign: 'center', fontSize: 14, lineHeight: 20, marginTop: 8 }}>
+            {LEVEL_DESCRIPTIONS[level] ?? ''}
+          </Text>
 
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
             <View style={{ flex: 1 }}>

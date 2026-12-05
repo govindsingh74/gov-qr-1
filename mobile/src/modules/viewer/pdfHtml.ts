@@ -1,4 +1,5 @@
 import type { SharedProfile } from './profileData';
+import { socialUrl } from './profileData';
 
 function escapeHtml(value: string | null | undefined): string {
   if (!value) return '';
@@ -15,7 +16,7 @@ function section(title: string, bodyHtml: string): string {
 }
 
 function experienceRows(profile: SharedProfile): string {
-  return profile.experience
+  return profile.work_experience
     .map(
       (item) =>
         `<div class="entry"><b>${escapeHtml(item.role)}</b> · ${escapeHtml(item.company)}` +
@@ -40,10 +41,11 @@ function educationRows(profile: SharedProfile): string {
 
 function socialRows(profile: SharedProfile): string {
   return profile.social_links
-    .map(
-      (link) =>
-        `<li><a href="${escapeHtml(link.url ?? '')}">${escapeHtml(link.platform)}: ${escapeHtml(link.handle)}</a></li>`,
-    )
+    .map((link) => {
+      const url = socialUrl(link);
+      if (!url) return '';
+      return `<li><a href="${escapeHtml(url)}">${escapeHtml(link.platform)}: ${escapeHtml(link.handle)}</a></li>`;
+    })
     .join('');
 }
 

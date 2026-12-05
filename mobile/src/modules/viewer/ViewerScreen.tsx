@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useTheme } from '../../core/theme';
 import { config } from '../../core/config';
@@ -30,7 +30,6 @@ export function ViewerScreen({ kind, value, onScanAgain, onLoaded }: ViewerScree
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [toast, setToast] = useState('');
-  const [webKey, setWebKey] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -59,6 +58,10 @@ export function ViewerScreen({ kind, value, onScanAgain, onLoaded }: ViewerScree
   }, [kind, value, reloadKey, onLoaded]);
 
   const pageUrl = `${config.webUrl}${kind === 'share' ? `/s/${value}` : `/p/${value}`}?embed=1`;
+
+  // When the website address in the app is a placeholder or the page cannot
+  // load, show the biodata natively instead of a broken web view.
+  const webPageUsable = config.webUrl.startsWith('https://') && config.webUrl !== 'https://bioqr.app';
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -112,7 +115,7 @@ export function ViewerScreen({ kind, value, onScanAgain, onLoaded }: ViewerScree
 
   if (loading) return <Loader />;
 
-  if (failed) {
+  if (failed && !profile) {
     return (
       <Screen>
         <View style={{ flex: 1, justifyContent: 'center', gap: 14 }}>
@@ -155,23 +158,56 @@ export function ViewerScreen({ kind, value, onScanAgain, onLoaded }: ViewerScree
                 : ''}
             </Text>
           </Card>
-          <WebView
-            key={webKey}
-            source={{ uri: pageUrl }}
-            style={{ flex: 1, backgroundColor: t.colors.background }}
-            originWhitelist={['*']}
-            onError={() => setFailed(true)}
-            onShouldStartLoadWithRequest={(request) => {
-              // Keep only the biodata page itself inside the WebView.
-              if (request.url.startsWith(pageUrl) || request.url.startsWith(`${config.webUrl}/s/${value}`) || request.url.startsWith(`${config.webUrl}/p/${value}`)) {
-                return true;
-              }
-              if (EXTERNAL_LINK_PATTERNS.some((pattern) => pattern.test(request.url))) {
-                Linking.openURL(request.url).catch(() => {});
-              }
-              return false;
-            }}
-          />
+          {webPageUsable ? (
+            <WebView
+              key={webKey}
+              source={{ uri: pageUrl }}
+              style={{ flex: 1, backgroundColor: t.colors.background }}
+              originWhitelist={['*']}
+              onError={() => setFailed(true)}
+              onShouldStartLoadWithRequest={(request) => {
+                // Keep only the biodata page itself inside the WebView.
+                if (request.url.startsWith(pageUrl) || request.url.startsWith(`${config.webUrl}/s/${value}`) || request.url.startsWith(`${config.webUrl}/p/${value}`)) {
+                  return true;
+                }
+                if (EXTERNAL_LINK_PATTERNS.some((pattern) => pattern.test(request.url))) {
+                  Linking.openURL(request.url).catch(() => {});
+                }
+                return false;
+              }}
+            />
+          ) : (
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 12 }}>
+              {profile.photo_url ? (
+                <Image source={{ uri: profile.photo_url }} style={{ width: 88, height: 88, borderRadius: 24 }} />
+              ) : null}
+              <Text style={{ color: t.colors.text, fontWeight: '800', fontSize: 24 }}>{profile.full_name ?? 'BioQR profile'}</Text>
+              {profile.headline ? <Text style={{ color: t.colors.textMuted, fontSize: 14 }}>{profile.headline}</Text> : null}
+              {profile.about && profile.level !== 'contact' ? (
+                <Text style={{ color: t.colors.text, fontSize: 14, lineHeight: 21 }}>{profile.about}</Text>
+              ) : null}
+              {profile.phone ? <Text style={{ color: t.colors.text, fontSize: 15, fontWeight: '600' }}>{profile.phone}</Text> : null}
+              {profile.level !== 'contact' && profile.email ? (
+                <Text style={{ color: t.colors.text, fontSize: 15, fontWeight: '600' }}>{profile.email}</Text>
+              ) : null}
+              {profile.work_experience.map((item, index) => (
+                <View key={`${item.company}-${index}`} style={{ gap: 2 }}>
+                  <Text style={{ color: t.colors.text, fontWeight: '700', fontSize: 14 }}>{item.role}</Text>
+                  <Text style={{ color: t.colors.textMuted, fontSize: 13 }}>
+                    {item.company}
+                    {item.location ? ` · ${item.location}` : ''}
+                  </Text>
+                  {item.description ? <Text style={{ color: t.colors.textMuted, fontSize: 13 }}>{item.description}</Text> : null}
+                </View>
+              ))}
+              {profile.education.map((item, index) => (
+                <View key={`${item.institution}-${index}`} style={{ gap: 2 }}>
+                  <Text style={{ color: t.colors.text, fontWeight: '700', fontSize: 14 }}>{item.level}</Text>
+                  <Text style={{ color: t.colors.textMuted, fontSize: 13 }}>{item.institution}</Text>
+                </View>
+              ))}
+            </ScrollView>
+          )}
         </View>
       </ScrollView>
 

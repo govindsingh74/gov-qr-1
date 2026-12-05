@@ -30,14 +30,14 @@ export async function generateResumePdf(input: PdfGenerationInput): Promise<PdfG
   const { resolvePdfLayout } = await import('./layouts/registry');
   const { registerPdfFont } = await import('./fonts');
   const { fileNameFor } = await import('./layouts/shared');
-  const { renderToStream } = await import('@react-pdf/renderer');
+  const { pdf } = await import('@react-pdf/renderer');
 
   registerPdfFont();
   const { component: Layout } = resolvePdfLayout(input.layoutKey);
 
   let photoUrl: string | null = null;
   if (input.profile.photo_url) {
-    photoUrl = await compressImageToJpeg(input.profile.photo_url, { size: 150, quality: 0.7 });
+    photoUrl = await compressImageToJpeg(input.profile.photo_url, { size: 240, quality: 0.8 });
   }
 
   const sortedExperience = [...input.experience].sort((a, b) =>
@@ -57,15 +57,10 @@ export async function generateResumePdf(input: PdfGenerationInput): Promise<PdfG
     />
   );
 
-  const stream = await renderToStream(element);
-  const chunks: BlobPart[] = [];
-  const reader = (stream as unknown as ReadableStream<Uint8Array>).getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value as BlobPart);
-  }
-  const blob = new Blob(chunks, { type: 'application/pdf' });
+  // renderToStream is Node-only in v4 and throws in the browser; the pdf()
+  // queue with toBlob() is the supported browser path.
+  const instance = pdf(element);
+  const blob = await instance.toBlob();
   const fileName = fileNameFor(input.profile.full_name);
   return { blob, fileName, sizeKb: Math.round(blob.size / 1024) };
 }

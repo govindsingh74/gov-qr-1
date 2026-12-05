@@ -1,11 +1,8 @@
 export const PDF_FOOTER_TEXT = 'Shared via BioQR';
-export const MAX_PDF_PAGES = 2;
-export const MAX_DESCRIPTION_CHARS = 220;
-export const MAX_ITEMS = 6;
 
-export function truncate(text: string | null | undefined, max = MAX_DESCRIPTION_CHARS): string {
-  if (!text) return '';
-  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+// No content caps: descriptions are shown in full and every entry is included.
+export function truncate(text: string | null | undefined): string {
+  return text ?? '';
 }
 
 export function dateLabel(value: string | null | undefined): string {

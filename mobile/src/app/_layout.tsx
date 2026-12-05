@@ -33,6 +33,7 @@ export default function RootLayout() {
         <Stack.Screen name="show-qr" />
         <Stack.Screen name="scan-qr" />
         <Stack.Screen name="viewer" />
+      <Stack.Screen name="edit-profile" />
       </Stack>
       {session === 'out' && <Redirect href="/sign-in" />}
     </>

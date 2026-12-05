@@ -160,7 +160,6 @@ export function ViewerScreen({ kind, value, onScanAgain, onLoaded }: ViewerScree
           </Card>
           {webPageUsable ? (
             <WebView
-              key={webKey}
               source={{ uri: pageUrl }}
               style={{ flex: 1, backgroundColor: t.colors.background }}
               originWhitelist={['*']}

@@ -34,6 +34,7 @@ export default function HomePage() {
       userName={userName}
       onScanQr={() => router.push('/scan-qr')}
       onShowQr={() => router.push('/show-qr')}
+      onEditProfile={() => router.push('/edit-profile')}
       onSignOut={async () => {
         await supabase.auth.signOut();
         await clearCachedContactQr();

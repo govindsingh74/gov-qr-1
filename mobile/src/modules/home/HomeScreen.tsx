@@ -14,6 +14,7 @@ interface HomeScreenProps {
   onSignOut: () => void;
   onShowQr: () => void;
   onScanQr: () => void;
+  onEditProfile: () => void;
 }
 
 async function currentUserId(): Promise<string | null> {
@@ -26,7 +27,7 @@ function firstName(fullName: string | null, fallback: string | null): string {
   return name.split(/\s+/)[0];
 }
 
-export function HomeScreen({ userName, userEmail, onSignOut, onShowQr, onScanQr }: HomeScreenProps) {
+export function HomeScreen({ userName, userEmail, onSignOut, onShowQr, onScanQr, onEditProfile }: HomeScreenProps) {
   const t = useTheme();
   const online = useOnline();
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
@@ -102,11 +103,15 @@ export function HomeScreen({ userName, userEmail, onSignOut, onShowQr, onScanQr 
         <Card>
           <View style={{ gap: 12 }}>
             <Button
+              label="Edit profile here"
+              onPress={onEditProfile}
+              variant="primary"
+            />
+            <Button
               label="Edit profile on website"
               onPress={() => Linking.openURL(`${config.webUrl}/dashboard`).catch(() => {})}
               variant="dark"
             />
-            <Body>Profile editing happens on the website.</Body>
             <Button label="Log out" onPress={onSignOut} variant="ghost" />
             <Text style={{ color: t.colors.textMuted, fontSize: 12, textAlign: 'center' }}>
               BioQR v{Application.nativeApplicationVersion ?? '1.0.0'} (build {Application.nativeBuildVersion ?? '1'})

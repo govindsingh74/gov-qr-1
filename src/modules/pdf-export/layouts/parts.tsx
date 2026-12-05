@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import { Text, View, StyleSheet, Link, type ViewProps, type TextProps } from '@react-pdf/renderer';
 import type { TemplateSocialLink } from '@/core/types/template';
-import { PDF_FOOTER_TEXT, MAX_ITEMS, dateLabel } from './shared';
+import { PDF_FOOTER_TEXT, dateLabel } from './shared';
 
 type PdfStyles = Record<string, ViewProps['style'] | TextProps['style']>;
 
@@ -131,7 +131,7 @@ export function PdfFooter({ styles, page }: { styles: PdfStyles; page: number; m
 export function ExperienceList({ experience, styles }: { experience: PdfLayoutProps['experience']; styles: PdfStyles }) {
   return (
     <>
-      {experience.slice(0, MAX_ITEMS).map((item, index) => (
+      {experience.map((item, index) => (
         <View key={`${item.company}-${item.role}-${index}`} style={styles.itemRow} wrap={false}>
           <Text style={styles.itemTitle}>{item.role}</Text>
           <Text style={styles.itemSub}>
@@ -151,7 +151,7 @@ export function ExperienceList({ experience, styles }: { experience: PdfLayoutPr
 export function EducationList({ education, styles }: { education: PdfLayoutProps['education']; styles: PdfStyles }) {
   return (
     <>
-      {education.slice(0, MAX_ITEMS).map((item, index) => (
+      {education.map((item, index) => (
         <View key={`${item.institution}-${item.level}-${index}`} style={styles.itemRow} wrap={false}>
           <Text style={styles.itemTitle}>
             {item.level}
